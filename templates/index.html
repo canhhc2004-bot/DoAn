@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RicePest AI — Nhận diện sâu hại lúa YOLO11n-EIoU</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="36" height="36" rx="10" fill="url(#brandGrad)" />
+            <path d="M11 25C11 17.5 16.5 11.5 25 11C24.5 19.5 18.5 25 11 25Z" fill="#FFFFFF" fill-opacity="0.95"/>
+            <path d="M11 25L21 15" stroke="#0F8A5F" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M8 12V9.5C8 8.67 8.67 8 9.5 8H12" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M24 8H26.5C27.33 8 28 8.67 28 9.5V12" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M28 24V26.5C28 27.33 27.33 28 26.5 28H24" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#10B981"/>
+                <stop offset="1" stop-color="#047857"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>RicePest AI</h1>
+          <p>Nhận diện sâu hại lúa • YOLO11n-EIoU</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Chế độ nhận diện">
+        <button class="nav-tab active" data-tab="image" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <span>Hình ảnh</span>
+        </button>
+        <button class="nav-tab" data-tab="video" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2.5"/><path d="m17 10 5-3v10l-5-3v-4Z"/></svg>
+          <span>Video</span>
+        </button>
+        <button class="nav-tab" data-tab="camera" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span>Camera trực tiếp</span>
+        </button>
+        <button class="nav-tab" data-tab="analytics" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg>
+          <span>Đánh giá &amp; Cẩm nang</span>
+        </button>
+      </nav>
+
+      <div class="header-status">
+        <div class="status-pill" id="modelStatusPill">
+          <span class="status-dot"></span>
+          <span id="modelStatusText">best.pt • mAP@50 95.8%</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="main-container">
+
+    <!-- ==================== TAB 1: IMAGE DETECTION ==================== -->
+    <section class="tab-panel active" id="tab-image">
+      <div class="workspace-grid">
+
+        <!-- Left Sidebar: Parameters & Filters -->
+        <aside class="panel sidebar-panel">
+          <div class="panel-header">
+            <h2>Cấu hình nhận diện</h2>
+            <button class="btn-link" id="resetParamsBtn" title="Khôi phục mặc định">Mặc định</button>
+          </div>
+
+          <div class="control-group">
+            <label for="weightSelect" class="control-label">Trọng số mô hình</label>
+            <select id="weightSelect" class="select-input">
+              <option value="best.pt">best.pt (Tốt nhất)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label for="confRange" class="control-label">Ngưỡng tin cậy (Confidence)</label>
+              <span class="value-badge" id="confValue">0.25</span>
+            </div>
+            <input type="range" id="confRange" class="range-slider" min="0.05" max="0.95" step="0.01" value="0.25" />
+            <div class="range-hints"><span>0.05 (Nhạy)</span><span>0.95 (Chặt)</span></div>
+          </div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label for="iouRange" class="control-label">Ngưỡng chồng lấn (IoU NMS)</label>
+              <span class="value-badge" id="iouValue">0.45</span>
+            </div>
+            <input type="range" id="iouRange" class="range-slider" min="0.10" max="0.95" step="0.01" value="0.45" />
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Kích thước phân tích (px)</label>
+            <div class="segmented-control" id="imgszControl">
+              <button type="button" data-size="512">512</button>
+              <button type="button" data-size="640" class="active">640</button>
+              <button type="button" data-size="800">800</button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="control-group">
+            <label class="control-label">Hiển thị trực quan</label>
+            <label class="toggle-row">
+              <span>Nhãn tiếng Việt</span>
+              <input type="checkbox" id="toggleVnLabel" checked />
+              <span class="toggle-track"></span>
+            </label>
+            <label class="toggle-row">
+              <span>Hiển thị độ tin cậy (%)</span>
+              <input type="checkbox" id="toggleConfLabel" checked />
+              <span class="toggle-track"></span>
+            </label>
+            <label class="toggle-row">
+              <span>Phủ màu nhẹ vùng chọn</span>
+              <input type="checkbox" id="toggleFillBox" checked />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label class="control-label">Lọc 6 loài sâu hại</label>
+              <button class="btn-link" id="toggleAllClassesBtn">Tất cả</button>
+            </div>
+            <div class="class-filter-list" id="classFilterList">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-full" id="rerunBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            <span>Phân tích lại ảnh</span>
+          </button>
+        </aside>
+
+        <!-- Center Stage: Upload & Interactive Inspection Canvas -->
+        <div class="center-stage">
+          <div class="panel viewer-panel">
+            <!-- Viewer Toolbar -->
+            <div class="viewer-toolbar">
+              <div class="view-mode-group" id="viewModeGroup">
+                <button class="view-mode-btn active" data-mode="annotated">Kết quả nhận diện</button>
+                <button class="view-mode-btn" data-mode="original">Ảnh gốc</button>
+                <button class="view-mode-btn" data-mode="compare">So sánh</button>
+              </div>
+              <div class="toolbar-actions">
+                <input type="file" id="imageFileInput" accept="image/*" multiple hidden />
+                <button class="btn btn-secondary btn-sm" id="uploadTriggerBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <span>Tải ảnh lên</span>
+                </button>
+                <button class="btn btn-outline btn-sm" id="downloadPngBtn" disabled title="Tải ảnh kết quả PNG">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Lưu ảnh</span>
+                </button>
+                <button class="btn btn-outline btn-sm" id="exportCsvBtn" disabled title="Xuất bảng kết quả CSV">CSV</button>
+                <button class="btn btn-outline btn-sm" id="exportJsonBtn" disabled title="Xuất dữ liệu JSON">JSON</button>
+              </div>
+            </div>
+
+            <!-- Canvas / Dropzone Area -->
+            <div class="canvas-stage" id="dropZone">
+              <!-- Empty Upload State -->
+              <div class="dropzone-empty" id="dropzoneEmpty">
+                <div class="upload-icon-circle">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                </div>
+                <h3>Kéo thả hình ảnh vào đây để nhận diện</h3>
+                <p>Hỗ trợ chọn nhiều ảnh cùng lúc hoặc dán trực tiếp từ clipboard (<strong>Ctrl + V</strong>)</p>
+                <button class="btn btn-primary" id="browseHeroBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+                  <span>Chọn ảnh từ máy tính</span>
+                </button>
+                <div class="format-chips">
+                  <span>JPG</span><span>PNG</span><span>WEBP</span><span>BMP</span>
+                </div>
+              </div>
+
+              <!-- Active Canvas Preview -->
+              <div class="canvas-wrapper hidden" id="canvasWrapper">
+                <div class="canvas-stack" id="canvasStack">
+                  <canvas id="resultCanvas"></canvas>
+                  <div class="compare-overlay hidden" id="compareOverlay">
+                    <canvas id="originalCanvas"></canvas>
+                  </div>
+                  <div class="compare-handle hidden" id="compareHandle">
+                    <div class="compare-line"></div>
+                    <div class="compare-knob" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18-6-6 6-6"/><path d="m15 6 6 6-6 6"/></svg>
+                    </div>
+                  </div>
+                  <span class="compare-tag compare-tag-left hidden" id="compareTagLeft">Ảnh gốc</span>
+                  <span class="compare-tag compare-tag-right hidden" id="compareTagRight">Nhận diện AI</span>
+                </div>
+              </div>
+
+              <!-- Loading Overlay -->
+              <div class="loading-overlay hidden" id="loadingOverlay">
+                <div class="spinner"></div>
+                <p>Đang phân tích hình ảnh bằng YOLO11n-EIoU...</p>
+              </div>
+            </div>
+
+            <!-- Image Info Footer Bar -->
+            <div class="viewer-footer" id="viewerFooter">
+              <span id="imageMetaText">Chưa có hình ảnh nào được chọn</span>
+              <span class="meta-hint">Mẹo: Nhấn vào một mục bên phải để làm nổi bật khung đối tượng</span>
+            </div>
+          </div>
+
+          <!-- Session History Strip -->
+          <div class="panel history-panel hidden" id="historyPanel">
+            <div class="history-header">
+              <h3>Lịch sử phiên làm việc (<span id="historyCount">0</span>)</h3>
+              <button class="btn-link" id="clearHistoryBtn">Xóa lịch sử</button>
+            </div>
+            <div class="history-strip" id="historyStrip"></div>
+          </div>
+        </div>
+
+        <!-- Right Sidebar: Results & Agricultural Advice -->
+        <aside class="panel results-panel">
+          <div class="panel-header">
+            <h2>Kết quả phân tích</h2>
+            <span class="badge-soft" id="resultStatusBadge">Chờ ảnh</span>
+          </div>
+
+          <!-- 4 KPI Cards -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Tổng phát hiện</span>
+              <strong class="kpi-value" id="kpiTotal">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Số loài sâu</span>
+              <strong class="kpi-value" id="kpiSpecies">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Độ tin cậy TB</span>
+              <strong class="kpi-value" id="kpiAvgConf">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Tốc độ suy luận</span>
+              <strong class="kpi-value" id="kpiSpeed">—</strong>
+            </div>
+          </div>
+
+          <!-- Species Distribution -->
+          <div class="result-section">
+            <h3 class="section-title">Thống kê theo loài</h3>
+            <div class="species-bars" id="speciesBars">
+              <div class="empty-note">Tải ảnh lên để xem phân bố sâu hại</div>
+            </div>
+          </div>
+
+          <!-- Individual Detections -->
+          <div class="result-section detections-section">
+            <div class="label-row">
+              <h3 class="section-title">Danh sách đối tượng</h3>
+              <button class="btn-link hidden" id="clearSelectionBtn">Bỏ chọn</button>
+            </div>
+            <div class="detection-list" id="detectionList">
+              <div class="empty-note">Chưa có đối tượng nào được phát hiện</div>
+            </div>
+          </div>
+
+          <!-- Smart Agronomic Advice -->
+          <div class="result-section advice-section hidden" id="adviceSection">
+            <div class="advice-header">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+              <h3>Khuyến nghị phòng trừ</h3>
+            </div>
+            <div class="advice-list" id="adviceList"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: VIDEO DETECTION ==================== -->
+    <section class="tab-panel" id="tab-video">
+      <div class="two-col-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Nhận diện trên Video</h2>
+            <span class="badge-soft">MP4 / AVI / MOV / WEBM</span>
+          </div>
+
+          <div class="video-dropzone" id="videoDropZone">
+            <input type="file" id="videoFileInput" accept="video/*" hidden />
+            <div class="upload-icon-circle small">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="15" height="14" rx="2.5"/><path d="m17 10 5-3v10l-5-3v-4Z"/></svg>
+            </div>
+            <h3 id="videoFileName">Chọn hoặc kéo thả tệp video</h3>
+            <p>Mô hình sẽ quét từng khung hình và xuất video gắn khung nhận diện</p>
+            <button class="btn btn-secondary" id="browseVideoBtn">Chọn tệp video</button>
+          </div>
+
+          <div class="form-row-2">
+            <div class="control-group">
+              <div class="label-row">
+                <label class="control-label" for="videoConfRange">Ngưỡng tin cậy</label>
+                <span class="value-badge" id="videoConfVal">0.25</span>
+              </div>
+              <input type="range" id="videoConfRange" class="range-slider" min="0.05" max="0.95" step="0.01" value="0.25" />
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="videoStrideSelect">Bước nhảy khung hình (tăng tốc CPU)</label>
+              <select id="videoStrideSelect" class="select-input">
+                <option value="1">Mỗi 1 khung hình (Chi tiết nhất)</option>
+                <option value="2" selected>Mỗi 2 khung hình (Cân bằng)</option>
+                <option value="3">Mỗi 3 khung hình (Nhanh)</option>
+                <option value="5">Mỗi 5 khung hình (Rất nhanh)</option>
+              </select>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-full" id="startVideoBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>Bắt đầu phân tích Video</span>
+          </button>
+
+          <!-- Progress Box -->
+          <div class="progress-card hidden" id="videoProgressCard">
+            <div class="label-row">
+              <span id="videoProgressLabel">Đang xử lý khung hình...</span>
+              <strong id="videoProgressPct">0%</strong>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" id="videoProgressFill" style="width: 0%"></div>
+            </div>
+            <p class="progress-sub" id="videoProgressSub">Khung hình 0 / 0</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Video kết quả &amp; Thống kê</h2>
+            <a class="btn btn-outline btn-sm hidden" id="downloadVideoBtn" download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Tải video</span>
+            </a>
+          </div>
+
+          <div class="video-player-stage" id="videoResultStage">
+            <div class="empty-state-center" id="videoEmptyResult">
+              <p>Video sau khi nhận diện sẽ hiển thị trực tiếp tại đây.</p>
+            </div>
+            <video id="resultVideoPlayer" class="hidden" controls playsinline></video>
+          </div>
+
+          <div class="result-section" id="videoSummarySection">
+            <h3 class="section-title">Tổng hợp sâu hại trong video</h3>
+            <div id="videoSummaryList" class="species-bars">
+              <div class="empty-note">Chưa có dữ liệu phân tích video</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: LIVE WEBCAM ==================== -->
+    <section class="tab-panel" id="tab-camera">
+      <div class="camera-grid">
+        <div class="panel camera-stage-panel">
+          <div class="viewer-toolbar">
+            <div class="camera-controls">
+              <button class="btn btn-primary btn-sm" id="startCamBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Bật Camera</span>
+              </button>
+              <button class="btn btn-danger-soft btn-sm hidden" id="stopCamBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+                <span>Dừng Camera</span>
+              </button>
+              <button class="btn btn-outline btn-sm" id="snapshotCamBtn" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                <span>Chụp ảnh kết quả</span>
+              </button>
+            </div>
+            <div class="cam-hud-group">
+              <span class="hud-pill" id="camFpsPill">FPS: —</span>
+              <span class="hud-pill" id="camLatencyPill">Độ trễ: —</span>
+            </div>
+          </div>
+
+          <div class="camera-viewport">
+            <div class="empty-state-center" id="camPlaceholder">
+              <div class="upload-icon-circle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              </div>
+              <h3>Nhận diện trực tiếp qua Webcam</h3>
+              <p>Nhấn <strong>Bật Camera</strong> để cấp quyền và nhận diện sâu hại theo thời gian thực</p>
+            </div>
+            <video id="webcamVideo" autoplay playsinline muted class="hidden"></video>
+            <canvas id="webcamCanvas" class="hidden"></canvas>
+          </div>
+        </div>
+
+        <aside class="panel results-panel">
+          <div class="panel-header">
+            <h2>Theo dõi trực tiếp</h2>
+            <span class="badge-soft" id="camLiveBadge">Ngoại tuyến</span>
+          </div>
+          <div class="control-group">
+            <div class="label-row">
+              <label class="control-label" for="camConfRange">Ngưỡng tin cậy Camera</label>
+              <span class="value-badge" id="camConfVal">0.35</span>
+            </div>
+            <input type="range" id="camConfRange" class="range-slider" min="0.10" max="0.90" step="0.01" value="0.35" />
+          </div>
+          <div class="result-section">
+            <h3 class="section-title">Phát hiện trong khung hình hiện tại</h3>
+            <div id="camDetectionsList" class="detection-list">
+              <div class="empty-note">Bật camera để bắt đầu theo dõi</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: MODEL ANALYTICS & PEST GUIDE ==================== -->
+    <section class="tab-panel" id="tab-analytics">
+      <!-- Top Model Summary Banner -->
+      <div class="analytics-hero panel">
+        <div class="hero-left">
+          <span class="eyebrow">Báo cáo huấn luyện mô hình</span>
+          <h2>YOLO11n cải tiến với hàm mất mát EIoU (6 lớp sâu hại lúa)</h2>
+          <p>Mô hình được huấn luyện 100 epochs với bộ tối ưu AdamW, kích thước ảnh 640×640 trên tập dữ liệu Common Rice Pests (cân bằng 6 lớp).</p>
+          <div class="spec-pills" id="modelSpecPills">
+            <span>YOLO11n + EIoU</span>
+            <span>100 Epochs</span>
+            <span>AdamW</span>
+            <span>640 × 640</span>
+          </div>
+        </div>
+        <div class="hero-metrics">
+          <div class="metric-tile primary">
+            <span>mAP@50</span>
+            <strong id="metricMap50">95.77%</strong>
+            <small id="metricBestMap50">Đỉnh: 96.17%</small>
+          </div>
+          <div class="metric-tile">
+            <span>Precision</span>
+            <strong id="metricPrecision">95.24%</strong>
+            <small>Độ chính xác dự đoán</small>
+          </div>
+          <div class="metric-tile">
+            <span>Recall</span>
+            <strong id="metricRecall">93.85%</strong>
+            <small>Độ phủ phát hiện</small>
+          </div>
+          <div class="metric-tile">
+            <span>mAP@50-95</span>
+            <strong id="metricMap5095">67.06%</strong>
+            <small>Độ chuẩn khung hình</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Training Plots Viewer -->
+      <div class="panel plots-panel">
+        <div class="panel-header">
+          <h2>Biểu đồ huấn luyện &amp; Đánh giá thực nghiệm</h2>
+          <span class="badge-soft" id="activePlotCaption">Đang tải biểu đồ...</span>
+        </div>
+        <div class="plot-tabs" id="plotTabs"></div>
+        <div class="plot-stage">
+          <img id="activePlotImg" src="" alt="Biểu đồ huấn luyện mô hình" />
+        </div>
+      </div>
+
+      <!-- 6 Pest Knowledge Guide -->
+      <div class="panel guide-panel">
+        <div class="panel-header">
+          <h2>Cẩm nang 6 loài sâu hại lúa được mô hình nhận diện</h2>
+          <span class="badge-soft">6 phân lớp mục tiêu</span>
+        </div>
+        <div class="pest-guide-grid" id="pestGuideGrid"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Lightbox Modal for Plots -->
+  <div class="lightbox hidden" id="plotLightbox">
+    <button class="lightbox-close" id="closeLightboxBtn" aria-label="Đóng">×</button>
+    <img id="lightboxImg" src="" alt="Phóng to biểu đồ" />
+  </div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
